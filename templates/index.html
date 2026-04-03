@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BreastGuard AI — Cancer Predictor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+
+<!-- ── Ambient background ── -->
+<div class="bg-orbs">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+
+<!-- ── Header ── -->
+<header class="header">
+  <div class="logo">
+    <span class="logo-icon">⬡</span>
+    <span class="logo-text">BreastGuard<em>AI</em></span>
+  </div>
+  <nav class="nav-pills">
+    <button class="pill active" data-tab="predictor">Predictor</button>
+    <button class="pill" data-tab="analytics">Analytics</button>
+    <button class="pill" data-tab="about">About</button>
+  </nav>
+  <div class="accuracy-badge">
+    <span class="badge-dot"></span>
+    Model Accuracy <strong>{{ accuracy }}%</strong>
+  </div>
+</header>
+
+<!-- ── Main ── -->
+<main class="main">
+
+  <!-- ══ TAB: PREDICTOR ══ -->
+  <section class="tab-content active" id="tab-predictor">
+    <div class="predictor-grid">
+
+      <!-- Left: Hero + Form -->
+      <div class="form-side">
+        <div class="hero-text">
+          <span class="eyebrow">Decision Tree · Gini Criterion · Depth 4</span>
+          <h1>Breast Cancer<br/><span class="gradient-text">Risk Prediction</span></h1>
+          <p>Enter four diagnostic measurements below. The trained decision tree will classify the sample as <em>Benign</em> or <em>Malignant</em> in real time.</p>
+        </div>
+
+        <form class="predict-form" id="predictForm">
+          <div class="form-grid">
+            {% for feat in feature_names %}
+            {% set s = feat_stats[feat] %}
+            <div class="field-card" data-feat="{{ feat }}">
+              <label>{{ feat }}</label>
+              <div class="input-wrap">
+                <input
+                  type="number"
+                  step="any"
+                  id="feat_{{ loop.index0 }}"
+                  name="{{ feat }}"
+                  placeholder="{{ s.mean }}"
+                  required
+                />
+                <span class="unit-tag">value</span>
+              </div>
+              <div class="field-meta">
+                <span>Min: {{ s.min }}</span>
+                <span>Mean: {{ s.mean }}</span>
+                <span>Max: {{ s.max }}</span>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="btn-ghost" id="fillSample">Load Sample</button>
+            <button type="submit" class="btn-primary" id="submitBtn">
+              <span class="btn-label">Predict</span>
+              <span class="btn-loader" hidden>⟳</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Right: Result panel -->
+      <div class="result-side">
+        <div class="result-card" id="resultCard">
+          <div class="result-idle">
+            <div class="idle-icon">🔬</div>
+            <p>Awaiting input…<br/>Fill in the measurements and click <strong>Predict</strong>.</p>
+          </div>
+          <div class="result-output" hidden>
+            <div class="verdict-wrap">
+              <div class="verdict-ring" id="verdictRing">
+                <svg viewBox="0 0 120 120">
+                  <circle class="ring-bg" cx="60" cy="60" r="52"/>
+                  <circle class="ring-fill" cx="60" cy="60" r="52" id="ringFill"/>
+                </svg>
+                <div class="verdict-label" id="verdictLabel"></div>
+              </div>
+            </div>
+            <div class="confidence-section">
+              <h3>Confidence Breakdown</h3>
+              <div class="prob-bars" id="probBars"></div>
+            </div>
+            <div class="verdict-note" id="verdictNote"></div>
+            <button class="btn-ghost full" id="resetBtn">← New Prediction</button>
+          </div>
+        </div>
+
+        <!-- Mini stats card -->
+        <div class="mini-stats">
+          <div class="mstat">
+            <span class="mstat-val">{{ feat_stats[feature_names[0]]['mean'] | round(2) }}</span>
+            <span class="mstat-key">{{ feature_names[0] }} avg</span>
+          </div>
+          <div class="mstat">
+            <span class="mstat-val">{{ accuracy }}%</span>
+            <span class="mstat-key">Accuracy</span>
+          </div>
+          <div class="mstat">
+            <span class="mstat-val">{{ (569 * 0.7) | int }}</span>
+            <span class="mstat-key">Train samples</span>
+          </div>
+          <div class="mstat">
+            <span class="mstat-val">4</span>
+            <span class="mstat-key">Features used</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ TAB: ANALYTICS ══ -->
+  <section class="tab-content" id="tab-analytics">
+    <div class="analytics-grid">
+
+      <div class="analytics-header">
+        <h2>Model <span class="gradient-text">Analytics</span></h2>
+        <p>Performance breakdown of the trained Decision Tree on the held-out test set (30% of data).</p>
+      </div>
+
+      <!-- Confusion Matrix -->
+      <div class="card cm-card">
+        <h3>Confusion Matrix</h3>
+        <div class="cm-wrap">
+          <div class="cm-labels-top">
+            <span></span>
+            {% for t in target_names %}<span>Pred: {{ t }}</span>{% endfor %}
+          </div>
+          {% for row in confusion_matrix %}
+          {% set outer_i = loop.index0 %}
+          <div class="cm-row">
+            <span class="cm-label">Act: {{ target_names[outer_i] }}</span>
+            {% for val in row %}
+            <div class="cm-cell {% if loop.index0 == outer_i %}cm-diag{% endif %}">{{ val }}</div>
+            {% endfor %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Class Report -->
+      <div class="card report-card">
+        <h3>Classification Report</h3>
+        <div class="report-table">
+          <div class="rt-head">
+            <span>Class</span><span>Precision</span><span>Recall</span><span>F1</span><span>Support</span>
+          </div>
+          {% for cls in target_names %}
+          {% set r = report[cls] %}
+          {% set precision_width = (r.precision * 100) | int %}
+          {% set recall_width = (r.recall * 100) | int %}
+          {% set f1_width = (r['f1-score'] * 100) | int %}
+          <div class="rt-row">
+            <span class="rt-cls">{{ cls }}</span>
+            <span>
+              <div class="bar-cell">
+                <div class="bar" style="width:{{ precision_width }}%"></div>
+                <em>{{ "%.2f"|format(r.precision) }}</em>
+              </div>
+            </span>
+            <span>
+              <div class="bar-cell">
+                <div class="bar bar-recall" style="width:{{ recall_width }}%"></div>
+                <em>{{ "%.2f"|format(r.recall) }}</em>
+              </div>
+            </span>
+            <span>
+              <div class="bar-cell">
+                <div class="bar bar-f1" style="width:{{ f1_width }}%"></div>
+                <em>{{ "%.2f"|format(r['f1-score']) }}</em>
+              </div>
+            </span>
+            <span class="rt-support">{{ r.support | int }}</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Feature ranges -->
+      <div class="card feat-card">
+        <h3>Feature Value Ranges</h3>
+        <div class="feat-ranges">
+          {% for feat in feature_names %}
+          {% set s = feat_stats[feat] %}
+          <div class="feat-range-row">
+            <span class="feat-name">{{ feat }}</span>
+            <div class="range-track">
+              <div class="range-fill" style="left:0;width:100%"></div>
+              <div class="range-mean" style="left:{{ ((s.mean - s.min)/(s.max - s.min)*100)|int }}%"></div>
+            </div>
+            <span class="range-vals">{{ s.min }} – {{ s.max }}</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ══ TAB: ABOUT ══ -->
+  <section class="tab-content" id="tab-about">
+    <div class="about-grid">
+      <div class="about-hero">
+        <h2>About This <span class="gradient-text">Model</span></h2>
+        <p class="about-lead">A scikit-learn Decision Tree trained on the Wisconsin Breast Cancer dataset — a benchmark in medical ML since 1995.</p>
+      </div>
+      <div class="about-cards">
+        <div class="acard">
+          <div class="acard-num">01</div>
+          <h4>Dataset</h4>
+          <p>569 samples (212 malignant, 357 benign). Only the first 4 of 30 features are used: mean radius, mean texture, mean perimeter, mean area.</p>
+        </div>
+        <div class="acard">
+          <div class="acard-num">02</div>
+          <h4>Preprocessing</h4>
+          <p>Features are normalized with <code>StandardScaler</code> (zero mean, unit variance). Data is split 70 / 30 for training and testing.</p>
+        </div>
+        <div class="acard">
+          <div class="acard-num">03</div>
+          <h4>Model</h4>
+          <p>Decision Tree Classifier with Gini impurity, max depth 4. Simple, interpretable, and achieves strong accuracy on this dataset.</p>
+        </div>
+        <div class="acard">
+          <div class="acard-num">04</div>
+          <h4>Disclaimer</h4>
+          <p>This tool is for <strong>educational purposes only</strong>. It is not a substitute for professional medical diagnosis. Always consult a qualified physician.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- ── Footer ── -->
+<footer class="footer">
+  <span>BreastGuard AI · Decision Tree Classifier · Wisconsin Breast Cancer Dataset</span>
+  <span>For educational use only — not a medical device</span>
+</footer>
+
+<div id="initial-data" data-json='{{ {'FEATURE_NAMES': feature_names, 'FEAT_STATS': feat_stats, 'TARGET_NAMES': target_names, 'CM': confusion_matrix} | tojson }}'></div>
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
